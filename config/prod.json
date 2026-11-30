@@ -2,7 +2,7 @@
   "configured": false,
   "baseUrl": "https://outlook-signature-prod.bdoqz.workers.dev/",
   "clientId": "cec9f304-0856-42d8-a17e-341d106bbba7",
-  "authority": "https://login.example.invalid/c5953050-74d7-4220-91ca-8a87b24b3e72",
+  "authority": "https://login.microsoftonline.com/c5953050-74d7-4220-91ca-8a87b24b3e72",
   "addinId": "d59909a2-fdfd-463d-a995-b5462afaadb3",
   "displayName": "Auto Signature",
   "manifestVersion": "1.0.0.0"

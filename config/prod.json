@@ -1,5 +1,5 @@
 {
-  "configured": false,
+  "configured": true,
   "baseUrl": "https://outlook-signature-prod.bdoqz.workers.dev/",
   "clientId": "cec9f304-0856-42d8-a17e-341d106bbba7",
   "authority": "https://login.microsoftonline.com/c5953050-74d7-4220-91ca-8a87b24b3e72",

@@ -1,6 +1,6 @@
 {
   "name": "outlook-signature-dev",
-  "account_id": "",
+  "account_id": "7942a521366c586ca9470e7e568124c4",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist/dev",

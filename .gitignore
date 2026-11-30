@@ -6,6 +6,8 @@ dist/
 .npm/
 .cache/
 .wrangler/
+.dev.vars
+.dev.vars.*
 coverage/
 npm-debug.log*
 *.tmp

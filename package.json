@@ -6,6 +6,9 @@
     "build:dev": "node scripts/build.cjs dev",
     "build:prod": "node scripts/build.cjs prod",
     "build:all": "node scripts/build.cjs all",
+    "deploy:dev": "node scripts/deploy.cjs dev",
+    "deploy:prod": "node scripts/deploy.cjs prod",
+    "deploy:all": "node scripts/deploy.cjs all",
     "test": "node --test tests/*.test.cjs"
   },
   "repository": {
@@ -23,6 +26,7 @@
     "@azure/msal-browser": "^5.30.0"
   },
   "devDependencies": {
-    "webpack": "^5.113.0"
+    "webpack": "^5.113.0",
+    "wrangler": "4.169.1"
   }
 }

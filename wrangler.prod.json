@@ -1,0 +1,10 @@
+{
+  "name": "outlook-signature-prod",
+  "account_id": "",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist/prod",
+    "html_handling": "none",
+    "not_found_handling": "none"
+  }
+}

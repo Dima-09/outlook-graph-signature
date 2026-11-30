@@ -8,6 +8,9 @@ const ROOT = path.resolve(__dirname, '..');
 const TARGETS = ['dev', 'prod'];
 const ENTRIES = ['graph-runtime', 'signin'];
 const PUBLIC_FILES = ['graph-runtime.html', 'signin.html', 'commands.html', 'icon-16.png', 'icon-32.png', 'icon-80.png'];
+const ALLOW_LIST = '.well-known/microsoft-officeaddins-allowed.json';
+const OUTPUT_FILES = [...PUBLIC_FILES, 'manifest.xml', ALLOW_LIST, ...ENTRIES.map(entry => entry + '.js')];
+const LICENSE_FILES = ENTRIES.map(entry => entry + '.js.LICENSE.txt');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TEST_IDS = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
 const WARNING = 'NOT CONFIGURED — DO NOT DEPLOY';
@@ -158,12 +161,16 @@ function listFiles(directory, prefix = '') {
   }).sort();
 }
 
-function validateOutput(directory, config, expectedManifest) {
+function validateOutput(directory, config, expectedManifest, { release = false } = {}) {
   const files = listFiles(directory);
-  for (const file of [...PUBLIC_FILES, 'manifest.xml', '.well-known/microsoft-officeaddins-allowed.json', ...ENTRIES.map(entry => `${entry}.js`)]) {
+  const expectedFiles = release ? [...OUTPUT_FILES, ...LICENSE_FILES] : OUTPUT_FILES;
+  for (const file of expectedFiles) {
     if (!files.includes(file)) throw new Error(`Missing output resource: ${file}`);
   }
   if (files.filter(file => file.endsWith('.js')).join('|') !== 'graph-runtime.js|signin.js') throw new Error('Unexpected JavaScript dependency in output.');
+  if (release) {
+    for (const file of files) if (!expectedFiles.includes(file)) throw new Error(`Unexpected output file: ${file}`);
+  }
   const xml = fs.readFileSync(path.join(directory, 'manifest.xml'), 'utf8');
   if (xml !== expectedManifest) throw new Error('Manifest does not match the environment.');
   for (const entry of ENTRIES) {
@@ -175,27 +182,47 @@ function validateOutput(directory, config, expectedManifest) {
     if (!html.includes(`src="./${entry}.js"`)) throw new Error(`Missing relative script reference in ${entry}.html`);
   }
   if (fs.readFileSync(path.join(directory, 'commands.html'), 'utf8').includes('commands.js')) throw new Error('Legacy commands.js must not be included.');
-  const allowed = JSON.parse(fs.readFileSync(path.join(directory, '.well-known/microsoft-officeaddins-allowed.json'), 'utf8'));
+  validateRuntimeUrl(xml, fs.readFileSync(path.join(directory, ALLOW_LIST), 'utf8'), config);
+  return files;
+}
+
+function validateRuntimeUrl(xml, allowList, config) {
+  const allowed = JSON.parse(allowList);
   const runtimeUrl = resourceValues(config).javascriptRuntimeUrl;
   if (JSON.stringify(allowed) !== JSON.stringify({ allowed: [runtimeUrl] }) || !xml.replace(/\r\n/g, '\n').includes(`id="JavaScriptRuntime.Url"\n            DefaultValue="${escapeXml(runtimeUrl)}"`)) {
     throw new Error('The allowed runtime URL must match the manifest exactly.');
   }
 }
 
-async function buildTarget(target, { root = ROOT, compile = compileBundle, log = console.log } = {}) {
+function readConfig(root, target) {
   assertTarget(target);
-  const config = validateConfig(JSON.parse(fs.readFileSync(path.join(root, 'config', `${target}.json`), 'utf8')));
-  const template = fs.readFileSync(path.join(root, 'manifests', 'manifest.template.xml'), 'utf8');
-  const manifest = renderManifest(template, config);
-  const output = path.join(root, 'dist', target);
+  return validateConfig(JSON.parse(fs.readFileSync(path.join(root, 'config', `${target}.json`), 'utf8')));
+}
+
+async function withBuildLocks(root, targets, work) {
+  if (!targets.length) return work();
+  const [target, ...rest] = targets;
+  assertTarget(target);
   const lock = path.join(root, 'dist', `.lock-${target}`);
-  assertOwnedPath(root, output);
   assertOwnedPath(root, lock);
   fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
   try { fs.mkdirSync(lock); } catch (error) {
     if (error.code === 'EEXIST') throw new Error(`${target} is already being built (or has a stale lock at ${lock}).`);
     throw error;
   }
+  try {
+    return await withBuildLocks(root, rest, work);
+  } finally {
+    removeOwned(root, lock);
+  }
+}
+
+async function buildLockedTarget(target, { root, config, compile = compileBundle, log = console.log, release = false }) {
+  assertTarget(target);
+  const template = fs.readFileSync(path.join(root, 'manifests', 'manifest.template.xml'), 'utf8');
+  const manifest = renderManifest(template, config);
+  const output = path.join(root, 'dist', target);
+  assertOwnedPath(root, output);
   let staging;
   let backup;
   try {
@@ -209,8 +236,8 @@ async function buildTarget(target, { root = ROOT, compile = compileBundle, log =
     for (const file of PUBLIC_FILES) fs.copyFileSync(path.join(root, 'public', file), path.join(staging, file));
     fs.writeFileSync(path.join(staging, 'manifest.xml'), manifest);
     fs.mkdirSync(path.join(staging, '.well-known'));
-    fs.writeFileSync(path.join(staging, '.well-known/microsoft-officeaddins-allowed.json'), JSON.stringify({ allowed: [resourceValues(config).javascriptRuntimeUrl] }, null, 2) + '\n');
-    validateOutput(staging, config, manifest);
+    fs.writeFileSync(path.join(staging, ALLOW_LIST), JSON.stringify({ allowed: [resourceValues(config).javascriptRuntimeUrl] }, null, 2) + '\n');
+    validateOutput(staging, config, manifest, { release });
     assertOwnedPath(root, staging);
     assertOwnedPath(root, output);
     if (fs.existsSync(output)) {
@@ -227,8 +254,11 @@ async function buildTarget(target, { root = ROOT, compile = compileBundle, log =
     return output;
   } finally {
     if (staging) removeOwned(root, staging);
-    removeOwned(root, lock);
   }
+}
+
+async function buildTarget(target, { root = ROOT, compile, log } = {}) {
+  return withBuildLocks(root, [target], () => buildLockedTarget(target, { root, config: readConfig(root, target), compile, log }));
 }
 
 async function main(args) {
@@ -236,7 +266,8 @@ async function main(args) {
   for (const target of args[0] === 'all' ? TARGETS : args) await buildTarget(target);
 }
 
-module.exports = { validateConfig, resourceValues, renderManifest, escapeXml, validateCompilation, validateOutput, buildTarget, main };
+module.exports = { ALLOW_LIST, validateConfig, readConfig, resourceValues, renderManifest, escapeXml,
+  validateCompilation, validateOutput, validateRuntimeUrl, withBuildLocks, buildLockedTarget, buildTarget, main };
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch(error => {

@@ -6,15 +6,15 @@
 
 | Что сверить | DEV в этой копии | PROD в этой копии |
 | --- | --- | --- |
-| Имя в Outlook | BDO Auto Signature DEV | BDO Auto Signature |
-| Публичный адрес | `https://outlook-signature-dev.bdoqz.workers.dev/` | В файле указан `signature-prod.example.invalid`. Уточните адрес действующего Worker у владельца |
-| Entra | Client ID и tenant в [config/dev.json](config/dev.json) | В [config/prod.json](config/prod.json) стоят тестовые значения |
+| Имя в Outlook | BDO Auto Signature DEV | Auto Signature |
+| Публичный адрес | `https://outlook-signature-dev.bdoqz.workers.dev/` | `https://outlook-signature-prod.bdoqz.workers.dev/` |
+| Entra | Client ID и tenant в [config/dev.json](config/dev.json) | Client ID и tenant в [config/prod.json](config/prod.json) |
 | Идентичность установки | `addinId` из DEV, версия 1.0.0.5 | Отдельный `addinId` из PROD, версия 1.0.0.0 |
 | Статус конфигурации | `configured: false` | `configured: false` |
 
 Для действующей установки получите из порталов текущий XML или данные установленной версии, имя и версию Worker, домен, tenant, Client ID, redirect URI, согласия и обе группы назначения. Сопоставьте их с конфигурацией. Сохраните предыдущий рабочий комплект и XML для отката. URL и постоянные идентификаторы действующих сред меняйте только по отдельному решению владельца.
 
-Потребуются доступ на чтение исходников GitHub (на запись — для сохранения изменений), право создавать и обновлять Workers в выбранном Cloudflare account, право регистрировать приложения в tenant и управлять их настройками. Для выдачи tenant-wide consent на делегированное User.Read подходит Application Administrator или Cloud Application Administrator. Для централизованного развёртывания Outlook проверьте полномочия администратора Exchange и право регистрации приложений в Entra по требованиям tenant. Проверьте лицензии Microsoft 365 и наличие ящика Exchange Online у пилотного пользователя. [Требования Microsoft 365](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/centralized-deployment-of-add-ins) · [Полномочия для consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent)
+Потребуются доступ на чтение исходников GitHub (на запись — для сохранения изменений), право читать размещения и обновлять выбранные Workers в выбранном Cloudflare account, право регистрировать приложения в tenant и управлять их настройками. Для выдачи tenant-wide consent на делегированное User.Read подходит Application Administrator или Cloud Application Administrator. Для централизованного развёртывания Outlook проверьте полномочия администратора Exchange и право регистрации приложений в Entra по требованиям tenant. Проверьте лицензии Microsoft 365 и наличие ящика Exchange Online у пилотного пользователя. [Требования Microsoft 365](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/centralized-deployment-of-add-ins) · [Полномочия для consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent)
 
 ## 2. Подготовить две регистрации Entra
 
@@ -30,14 +30,28 @@
 2. Откройте JSON нужной среды. Запишите подтверждённый публичный HTTPS-адрес Worker в `baseUrl`, Application ID в `clientId` и `https://login.microsoftonline.com/<Directory-tenant-ID>` в `authority`. В `addinId` сохраняйте постоянный ID установки, в `displayName` — название в Outlook. Формат `manifestVersion` — четыре числа 0–65535. Для обновления XML увеличьте версию относительно установленной. Выходной каталог выбирает команда сборки.
 3. Выставляйте `configured: true` после сверки реальных параметров среды. Сборщик допускает учебную сборку при `false` с предупреждением **NOT CONFIGURED — DO NOT DEPLOY**. Комплект с таким предупреждением не загружайте в Worker. Для новой регистрации Entra выдаёт новый Client ID. Его использование в существующей среде требует согласованной смены регистрации.
 4. Выполните `npm test` и `npm run build:all`. Убедитесь, что в каждой папке есть XML, три HTML, три PNG, два JS-бандла и корневой каталог `.well-known`. Проверьте версию, ID, адреса среды и статус сборщика. Сохраните лицензии из выходной папки вместе с бандлами.
-5. При выпуске изменений проверьте `git diff` и `git status`, добавьте в индекс только согласованные исходники, тесты, документацию и конфигурацию. После разрешения владельца выполните commit и push в GitHub. Запишите ревизию и версию XML. Публикация комплекта выполняется отдельно.
+5. Проверьте `git status` и `git diff`. Выпуск использует текущее рабочее дерево, включая незакоммиченные правки. Commit и push выполняются отдельно по решению владельца.
 
-## 4. Вручную разместить файлы в Cloudflare
+## 4. Настроить Wrangler и выполнить первый выпуск
 
-1. Откройте Cloudflare Dashboard → **Workers & Pages** в нужном аккаунте. Для существующей среды выберите Worker по имени и проверьте **Settings → Domains & Routes**. При создании используйте **Create application → Workers → Upload static files** или соответствующий пункт загрузки файлов. Для DEV ожидается имя `outlook-signature-dev` в поддомене аккаунта `bdoqz.workers.dev`. Имя PROD восстановите из рабочего адреса. Для нового аккаунта предварительно задайте доступный поддомен Workers и согласуйте итоговый origin.
-2. Загрузите папку готовой среды так, чтобы `manifest.xml`, `signin.html` и `.well-known/` оказались непосредственно в корне. В предварительном списке проверьте скрытый каталог и обе лицензии. Выберите **Deploy** для целевого Worker. Запишите URL и ID опубликованной версии. Для обновления откройте тот же Worker и создайте новое размещение с полным комплектом. Серверный скрипт, привязка Git и команда сборки в Cloudflare этому проекту не требуются. [Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)
-3. Проверьте HTTP GET для `/manifest.xml`, `/commands.html`, `/graph-runtime.html`, `/signin.html`, обоих JS, трёх иконок и `/.well-known/microsoft-officeaddins-allowed.json`. Например, в Windows выполните `curl.exe -i https://outlook-signature-dev.bdoqz.workers.dev/.well-known/microsoft-officeaddins-allowed.json`. Сверьте статус, Content-Type и тело каждого ответа. При 3xx проверьте конечный URL и относительные ссылки из HTML. При возврате HTML по адресу JS или JSON проверьте структуру загрузки и маршрутизацию. Для отсутствующего файла ожидается 404. [Маршрутизация статических файлов](https://developers.cloudflare.com/workers/static-assets/routing/behavior/)
-4. В JSON массив `allowed` должен содержать точный URL `graph-runtime.js` из ресурса `JavaScriptRuntime.Url` этого XML. JSON обслуживается из корня origin. Сравните загруженные файлы с локальным комплектом перед установкой манифеста.
+1. В Cloudflare Dashboard откройте нужный аккаунт → **Workers & Pages** → существующий Worker → **Settings → Domains & Routes**. Сверьте **Account ID**, имя Worker, включённый адрес `workers.dev` и полный URL из таблицы в разделе 1. В **Deployments** запишите ID и доли трафика текущих рабочих версий. Подтверждение этой связки владельцем особенно важно при доступе к нескольким аккаунтам с одноимёнными Workers.
+2. Выполните `npm ci`, затем `npm exec -- wrangler login` из корня репозитория. Завершите OAuth в браузере и проверьте список аккаунтов командой `npm exec -- wrangler whoami`. Wrangler хранит сессию в пользовательском профиле. Когда сессия истечёт, повторите вход. Значения OAuth, API-токены и ключи в файлы проекта вводить не требуется. [Авторизация Wrangler](https://developers.cloudflare.com/workers/wrangler/commands/general/)
+3. Впишите 32 шестнадцатеричных символа Account ID из Dashboard в поле `account_id` выбранного файла. Для DEV используйте [wrangler.dev.json](wrangler.dev.json), для PROD — [wrangler.prod.json](wrangler.prod.json). Сверьте настройки Entra, `addinId`, версию манифеста и `baseUrl` в соответствующем файле приложения. Подтвердите готовность этой среды через `configured: true`. Каждую среду можно подготовить отдельно.
+4. Запустите `npm run deploy:dev`. Команда проверит доступ к аккаунту и действующее размещение, выведет прежние версии, заново соберёт DEV и передаст Wrangler только каталог ресурсов. Сохраните итоговый ID версии. Затем проверьте установку и подпись на пилотном ящике по разделам 5 и 6. В PowerShell при блокировке `npm.ps1` используйте `npm.cmd` во всех командах.
+5. После успешного пилота повторите шаги для PROD командой `npm run deploy:prod`. Для согласованного выпуска двух готовых сред используйте `npm run deploy:all`. Обе конфигурации, оба удалённых размещения и оба свежих комплекта проходят проверку до первой загрузки. Ошибка загрузки или проверки DEV останавливает дальнейший выпуск. После успеха DEV ошибка PROD оставляет DEV на новой версии.
+
+### Проверка ресурсов и диагностика
+
+Скрипт сверяет ответ Wrangler с ожидаемым именем Worker и адресом. Затем делает GET по публичным URL манифеста, трёх HTML, двух JS, трёх PNG, обеих лицензий и `/.well-known/microsoft-officeaddins-allowed.json`. Он требует HTTP 200, ожидаемый Content-Type и совпадение SHA-256 с локальными байтами. Массив `allowed` должен содержать единственный URL из `JavaScriptRuntime.Url` опубликованного XML. В конфигурациях Wrangler обе настройки маршрутизации ресурсов имеют значение `none`. [Маршрутизация Static Assets](https://developers.cloudflare.com/workers/static-assets/routing/behavior/)
+
+| Сообщение или симптом | Действие владельца |
+| --- | --- |
+| Ошибка до загрузки | Проверьте `configured`, Account ID, имя Worker, корневой URL и каталог. При ошибке Wrangler проверьте вход, права на указанный аккаунт и наличие активного размещения. |
+| Другая сборка или оставшийся lock | Дождитесь активной операции. После аварийного завершения проверьте процессы Node.js/Wrangler и резервную копию по [ARCHITECTURE.md](ARCHITECTURE.md). |
+| Wrangler сообщает о конфликте настроек Dashboard | Сверьте `compatibility_date` и настройки действующего Worker с файлом выбранной среды. При необходимости укажите подтверждённую фиксированную дату из Dashboard. Изменения удалённых настроек согласуйте с владельцем. |
+| Неподтверждённый результат Wrangler | Публикация могла состояться. Сначала проверьте **Deployments** нужного Worker и его версии. |
+| Несовпадение SHA-256, перенаправление, HTML вместо JS/JSON, 404 | Скрипт выполняет до пяти проверок с паузами 2, 4, 6 и 8 секунд. Повторяются только GET. Проверьте активную версию, путь, маршрутизацию и кеш. Для отдельного файла в PowerShell используйте `curl.exe -i` с точным URL из сообщения или манифеста. |
+| Ошибка после загрузки или частичный успех | Команда завершается с ошибкой и показывает статус каждой выбранной среды. Сверьте версии в Dashboard и решите, требуется ли ручной откат по разделу 7. |
 
 ## 5. Установить надстройку через Microsoft 365
 
@@ -61,6 +75,6 @@
 
 ## 7. Откатить или удалить
 
-1. При ошибке файлов откройте нужный Worker → **Deployments**, найдите записанную рабочую версию, выберите **… → Rollback** и проверьте ресурсы и тестовое письмо. Если версия уже недоступна, вручную опубликуйте сохранённый рабочий комплект. [Откат Cloudflare Workers](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
+1. При ошибке файлов откройте нужный Worker → **Deployments**, сверьте ID и доли трафика из отчёта выпуска. Для прежней версии со 100% трафика найдите её по ID, выберите **… → Rollback** и проверьте ресурсы и тестовое письмо. Для прежнего разделения трафика восстановите записанный набор версий и процентов в этом Worker. Если версия уже недоступна, вручную опубликуйте сохранённый рабочий комплект. [Откат Cloudflare Workers](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
 2. Если изменился манифест, восстановите согласованные параметры рабочей версии, оставьте ID установки, задайте версию выше развёрнутой и загрузите полученный XML как обновление. Согласуйте порядок переключения, чтобы URL прежнего и нового XML оставались доступны установленным клиентам во время распространения. Проверьте назначения в Microsoft 365 и Entra отдельно.
 3. Для прекращения доставки снимите назначения или выберите удаление приложения в карточке **Integrated apps**. Проверьте результат на тестовом ящике после распространения. Настройки Entra и Worker имеют собственный жизненный цикл. При полном выводе из эксплуатации проверьте остальных потребителей, затем отдельно согласуйте отзыв доступа и отключение ресурсов. История исходников остаётся в GitHub.

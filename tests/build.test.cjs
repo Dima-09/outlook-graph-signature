@@ -7,7 +7,12 @@ const { spawnSync } = require('node:child_process');
 const { validateConfig, resourceValues, renderManifest, escapeXml, validateCompilation, validateOutput, buildTarget } = require('../scripts/build.cjs');
 
 const root = path.resolve(__dirname, '..');
-const readConfig = target => JSON.parse(fs.readFileSync(path.join(root, 'config', `${target}.json`), 'utf8'));
+const readConfig = target => ({
+  configured: false, baseUrl: `https://${target}.example.invalid/`, displayName: 'Test ' + target,
+  authority: 'https://login.microsoftonline.com/22222222-2222-4222-8222-222222222222',
+  addinId: '11111111-1111-4111-8111-111111111111', clientId: '22222222-2222-4222-8222-222222222222',
+  manifestVersion: '0.0.0.1',
+});
 const template = fs.readFileSync(path.join(root, 'manifests/manifest.template.xml'), 'utf8');
 
 function hashes(directory) {
@@ -28,7 +33,9 @@ function fixture(t) {
   if (fs.existsSync(dist)) assert(!fs.lstatSync(dist).isSymbolicLink());
   fs.mkdirSync(dist, { recursive: true });
   const directory = fs.mkdtempSync(path.join(dist, '.test-'));
-  for (const folder of ['config', 'public', 'manifests']) fs.cpSync(path.join(root, folder), path.join(directory, folder), { recursive: true });
+  for (const folder of ['public', 'manifests']) fs.cpSync(path.join(root, folder), path.join(directory, folder), { recursive: true });
+  fs.mkdirSync(path.join(directory, 'config'));
+  for (const target of ['dev', 'prod']) fs.writeFileSync(path.join(directory, 'config', target + '.json'), JSON.stringify(readConfig(target)));
   t.after(() => {
     assert.equal(path.dirname(directory), dist);
     assert(path.basename(directory).startsWith('.test-'));
@@ -43,8 +50,9 @@ async function fakeCompile({ outputPath, entry, config }) {
 }
 
 test('DEV and PROD use separate add-in IDs, client IDs and origins', () => {
-  const dev = validateConfig(readConfig('dev'));
-  const prod = validateConfig(readConfig('prod'));
+  const actualConfig = target => validateConfig(JSON.parse(fs.readFileSync(path.join(root, 'config', target + '.json'), 'utf8')));
+  const dev = actualConfig('dev');
+  const prod = actualConfig('prod');
   assert.notEqual(new URL(dev.baseUrl).origin, new URL(prod.baseUrl).origin);
   assert.notEqual(prod.addinId, dev.addinId);
   assert.notEqual(prod.clientId, dev.clientId);
